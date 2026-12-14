@@ -91,7 +91,7 @@ body.v-desktop .grid{grid-template-columns:repeat(3,1fr)}
 .phead h2{margin:2px 0;font-size:22px;line-height:1.2}
 .phead div>span{display:block;color:var(--muted);font-size:14px}
 .paper h3{font-size:16.5px;color:var(--navy);margin:16px 0 6px}
-.paper ul{margin:0 0 10px;padding-left:22px}.paper li{margin-bottom:5px}
+.paper ul,.paper ol{margin:0 0 10px;padding-left:22px}.paper li{margin-bottom:5px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}
 .kv b{color:var(--muted);font-weight:700}
 .holders{display:flex;flex-direction:column;gap:8px}
@@ -529,6 +529,409 @@ const ROLES = [
     links: [{ kind: 'web', label: 'Legal Counsel job description (Workable)', url: 'https://resources.workable.com/legal-counsel-job-description' }, { kind: 'web', label: 'What is internal auditing (Institute of Internal Auditors)', url: 'https://www.theiia.org/en/about-us/about-internal-audit/' }, YT('what does an internal auditor do')] },
 ];
 
+/* ===== Work plan, 20 December 2026 to 20 March 2027 =====
+   Every task ends with a tech step, and every role reports its status at the
+   Friday programme update at 10:00 (Thursday when the Friday is a public holiday).
+   Each person builds at least ten standard apps in the period. Roles are added
+   one at a time: Finance Officer first. */
+const WP = { start: '2026-12-21', weeks: 13, present: '10:00', label: '20 December 2026 to 20 March 2027',
+  hol: ['2026-12-25', '2026-12-26', '2027-01-01', '2027-02-18'] };
+const STANDARD_APP = 'A standard app uses the ICF-SL design, works on phone and computer, saves its data to Google Sheets, opens with an access code, has a one page user guide, is tested by a second person and is listed on the ICF-SL App Shelf.';
+const wpD = s => { const p = s.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); };
+const wpAdd = (s, n) => { const d = wpD(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const wpOff = s => { const g = wpD(s).getUTCDay(); return g === 0 || g === 6 || WP.hol.includes(s); };
+const wpFwd = s => { while (wpOff(s)) s = wpAdd(s, 1); return s; };
+const wpBack = s => { while (wpOff(s)) s = wpAdd(s, -1); return s; };
+const wpMon = w => wpAdd(WP.start, 7 * (w - 1));
+const wpPres = w => { const f = wpAdd(wpMon(w), 4); return WP.hol.includes(f) ? wpAdd(f, -1) : f; };
+const wpNice = s => { const d = wpD(s); return d.getUTCDate() + ' ' + MONTHS_SHORT[d.getUTCMonth()]; };
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/* one tracker task; Freetown time is UTC, so DueAt is written in UTC */
+function wpTask(key, name, id, date, time, title, what, output, tech, priority){
+  return { TaskID: 'WP-' + key + '-' + id, Date: date, Time: time, Title: title,
+    Details: what + '\nOutput: ' + output + '\nEnds with tech: ' + tech + (/W\d\dP$/.test(id) ? '' : '\nReport the status at the Friday programme update.'),
+    AssignedTo: name, Priority: priority || 'Medium', Status: 'To do', DueAt: date + 'T' + time + ':00Z',
+    CreatedBy: CEO.Name, CreatedAt: '2026-12-14T00:00:00.000Z', UpdatedAt: '' };
+}
+
+/* Friday programme update, the same for every role */
+function wpFriday(key, name, roleTitle){
+  const L = [];
+  for (let w = 1; w <= WP.weeks; w++){
+    const p = wpPres(w), thu = wpD(p).getUTCDay() === 4;
+    L.push(wpTask(key, name, 'W' + String(w).padStart(2, '0') + 'P', p, WP.present,
+      (thu ? 'Programme update (Thursday, Friday is a public holiday), week ' : 'Friday programme update, week ') + w,
+      'Update the status of every task in this tracker before ' + WP.present + ', then present the week as ' + roleTitle + ': work completed, apps built, overdue items, risks and support needed, and next week’s plan.',
+      'Status updated and the week presented to the CEO and team.',
+      'Show the Summary tab during the presentation and add a comment on any task that is late, so the reason is on record.', 'High'));
+  }
+  return L;
+}
+
+/* ten standard apps for a role, one demonstrated each week from week 2 to week 11, then a final check */
+function wpApps(key, name, apps){
+  const L = apps.map((a, i) => {
+    const w = i + 2, mon = wpMon(w);
+    return wpTask(key, name, 'APP' + String(i + 1).padStart(2, '0'), wpPres(w), '09:00',
+      'Standard app ' + (i + 1) + ' of ' + apps.length + ': ' + a.name,
+      'Build the ' + a.name + ' app during week ' + w + ' (' + wpNice(mon) + ' to ' + wpNice(wpAdd(mon, 4)) + '). ' + a.purpose + ' ' + STANDARD_APP,
+      'Working app demonstrated at the programme update and listed on the ICF-SL App Shelf.',
+      a.tech, 'High');
+  });
+  L.push(wpTask(key, name, 'APPCHECK', '2027-03-17', '15:00', 'Final check of all ' + apps.length + ' standard apps',
+    'Open every app built in this period on a phone and a computer, confirm each one meets the standard, fix what is left and update each user guide.',
+    'All ' + apps.length + ' apps confirmed working, with user guides, on the ICF-SL App Shelf.',
+    'Record each app’s link, version and Google Sheet in the App Shelf list and back up every sheet.', 'High'));
+  return L;
+}
+
+/* ---------- Role 02: Finance Officer ---------- */
+const FINANCE_APPS = [
+  { name: 'Payment Request and Approval', purpose: 'Staff submit payment requests with documents, the Finance Officer checks them and the CEO approves or returns them.', tech: 'Give each request a unique number and keep a trail of who checked and approved it and when.' },
+  { name: 'Petty Cash Register', purpose: 'Records every petty cash payment and top up, and the monthly count.', tech: 'Calculate the running balance and the count difference automatically, with no manual totals.' },
+  { name: 'Receipt Acknowledgment', purpose: 'Issues a numbered Receipt Acknowledgment for all money received and records the banking date.', tech: 'Flag any receipt not banked within two working days.' },
+  { name: 'Payment Certification Form', purpose: 'Completes the Payment Certification Form for each approved payment and links it to the request.', tech: 'Produce the signed form as a PDF saved against the payment number.' },
+  { name: 'Bank Reconciliation', purpose: 'Matches each bank statement with the cash book every month.', tech: 'Import the statement and clear matching lines automatically, leaving only the exceptions.' },
+  { name: 'Payroll, Pay As You Earn and NASSIT Calculator', purpose: 'Calculates monthly salaries, Pay As You Earn and NASSIT deductions from the payroll master.', tech: 'Keep the tax bands and NASSIT rates as protected formulas that only the Finance Officer can change.' },
+  { name: 'Client Invoice and Debtor Tracker', purpose: 'Raises invoices against accepted deliverables and follows up unpaid invoices.', tech: 'Show invoices older than 30 days in red and list them for the Friday programme update.' },
+  { name: 'Budget against Actual and Cash Flow Dashboard', purpose: 'Compares spending with the budget by line and project and forecasts cash for three months.', tech: 'Read the figures straight from the books sheet so the dashboard is never retyped.' },
+  { name: 'Statutory and Finance Calendar', purpose: 'Lists every Pay As You Earn, NASSIT, payroll, reconciliation and report deadline.', tech: 'Send an email reminder five days before each deadline.' },
+  { name: 'Voucher Filing and Audit Index', purpose: 'Indexes every voucher, receipt and payment record by year, month and number, with a link to its scan.', tech: 'Share a view only audit index with the auditor and list any missing document automatically.' }
+];
+
+function wpFinance(){
+  const K = 'FIN', N = 'Ayesha Sheriff', L = [];
+  const T = (id, date, time, title, what, output, tech, pr) => L.push(wpTask(K, N, id, date, time, title, what, output, tech, pr));
+
+  /* weekly routine */
+  for (let w = 1; w <= WP.weeks; w++){
+    const mon = wpMon(w), n = String(w).padStart(2, '0');
+    T('W' + n + 'A', wpFwd(wpAdd(mon, 1)), '10:00', 'Payment request review, week ' + w,
+      'Check every payment request received this week and its documents against the Payment and Level of Effort Policy before it goes to the CEO. Return incomplete requests with a clear note.',
+      'Checked list of payment requests sent to the CEO.',
+      'Record each request, its check result and the CEO decision in the Payment Request and Approval app (in the payment log sheet until the app is live).');
+    T('W' + n + 'B', wpFwd(wpAdd(mon, 2)), '12:00', 'Approved payments and receipts banking, week ' + w,
+      'Make the payments the CEO approved and complete the Payment Certification Form for each one. Issue a Receipt Acknowledgment for all money received and confirm it was banked within two working days.',
+      'Certification forms completed and deposit slips for all receipts.',
+      'Scan the certification forms and deposit slips and save them in the month folder named by payment or receipt number.');
+  }
+  L.push(...wpFriday(K, N, 'Finance Officer'));
+
+  /* monthly close */
+  [{ lbl: 'December 2026', next: '2027-01', pay: '2026-12-22', inv: '2026-12-30' },
+   { lbl: 'January 2027', next: '2027-02', pay: wpBack('2027-01-25'), inv: wpBack('2027-01-29') },
+   { lbl: 'February 2027', next: '2027-03', pay: wpBack('2027-02-24'), inv: wpBack('2027-02-26') }].forEach((m, i) => {
+    const k = 'M' + (i + 1);
+    T(k + 'PAY', m.pay, '12:00', m.lbl + ' payroll',
+      'Prepare the ' + m.lbl + ' payroll with Pay As You Earn and NASSIT deductions and send it to the CEO for approval before salaries are paid.',
+      'Approved payroll and payslips.',
+      'Run the payroll from the protected payroll sheet and save the approved payroll as PDF in the month folder.', 'High');
+    T(k + 'INV', m.inv, '15:00', 'Client invoices and debtor follow up, ' + m.lbl,
+      'Raise invoices for every deliverable the client accepted this month and follow up all unpaid invoices.',
+      'Invoices issued and a list of unpaid invoices by age.',
+      'Record each invoice in the Client Invoice and Debtor Tracker so late payments show at the Friday programme update.');
+    T(k + 'PC', wpFwd(m.next + '-05'), '11:00', 'Petty cash count and reconciliation, ' + m.lbl,
+      'Count the petty cash float, reconcile it to the Petty Cash Register and have the count sheet signed by a second person.',
+      'Signed petty cash reconciliation.',
+      'Enter the count in the Petty Cash Register app so the difference is calculated automatically, and attach the signed sheet.');
+    T(k + 'FIL', wpFwd(m.next + '-07'), '15:00', 'Month end filing, ' + m.lbl,
+      'File every voucher, receipt and payment record for the month in order and list any missing document.',
+      'Complete month file and missing document list.',
+      'Scan every voucher into the month folder named by voucher number and update the Voucher Filing and Audit Index.', 'Low');
+    T(k + 'BR', wpFwd(m.next + '-10'), '15:00', 'Bank reconciliations, ' + m.lbl,
+      'Reconcile every bank account to the cash book for the month and clear or explain every difference.',
+      'Signed reconciliation for each bank account.',
+      'Import the bank statement into the Bank Reconciliation app so matching lines clear automatically.', 'High');
+    T(k + 'BVA', wpFwd(m.next + '-12'), '15:00', 'Budget against actual and cash flow report, ' + m.lbl,
+      'Compare spending with the budget by line and project, explain large differences and forecast cash for the next three months.',
+      'Budget against actual and cash flow report sent to the CEO.',
+      'Produce the report from the Budget against Actual and Cash Flow Dashboard and save the PDF in the reports folder.');
+    T(k + 'TAX', wpBack(m.next + '-15'), '11:00', 'Pay As You Earn and NASSIT returns, ' + m.lbl,
+      'File the Pay As You Earn return with the National Revenue Authority and the NASSIT contribution schedule, and pay both by the 15th of the month.',
+      'Returns filed and payment receipts obtained.',
+      'Record the payment references and receipts in the Statutory and Finance Calendar so the month shows as paid.', 'High');
+  });
+
+  /* year end and audit */
+  T('Y01', '2027-01-08', '15:00', 'Payroll master file for 2027',
+    'Confirm every staff member’s grade, salary, bank details, NASSIT number and tax number for 2027.',
+    'Payroll master approved by the CEO.',
+    'Move the payroll master into a protected Google Sheet that only the Finance Officer can edit.', 'High');
+  T('Y02', '2027-01-08', '12:00', 'Year end cash count and close of 2026 books',
+    'Count cash and petty cash on 31 December, collect all December bank statements and post every 2026 transaction so the year is closed.',
+    'Signed cash count sheets and a closed 2026 ledger.',
+    'Scan the signed count sheets into the 2026 year end folder and lock the 2026 ledger tabs.', 'High');
+  T('Y03', '2027-01-15', '15:00', 'Inventory of 2026 vouchers and receipts',
+    'List every 2026 payment voucher, receipt and certification form and note any missing document.',
+    'Voucher index and gap list sent to the CEO.',
+    'Build the folder structure by year, month and voucher number and link it to the Voucher Filing and Audit Index.');
+  T('Y04', '2027-01-22', '15:00', '2027 annual budget and first quarter cash flow forecast',
+    'Draft the 2027 budget by cost line and project with the CEO, and forecast cash for January to March.',
+    'Approved 2027 budget and cash flow forecast.',
+    'Load the approved budget lines into the budget sheet that feeds the Budget against Actual and Cash Flow Dashboard.', 'High');
+  T('Y05', '2027-01-22', '12:00', 'Client contract and deliverable register',
+    'Register every active client contract with its deliverables, invoice amounts, payment terms and financial reporting requirements.',
+    'Contract register reviewed by the CEO.',
+    'Link each deliverable to the Client Invoice and Debtor Tracker so acceptance triggers an invoice reminder.');
+  T('Y06', '2027-02-12', '12:00', 'Policy compliance spot check',
+    'Test twenty recent payments against the Financial Management and Internal Controls Policy, the Payment and Level of Effort Policy and the Finance and Operations Policy, and report gaps and fixes.',
+    'Compliance check report with agreed fixes.',
+    'Turn the checklist into required fields in the Payment Request and Approval app.');
+  T('Y07', '2027-02-26', '12:00', 'Audit pack for 2026',
+    'Prepare the trial balance, general ledger, all twelve bank reconciliations, fixed asset register, payroll records and statutory payment evidence.',
+    'Complete audit pack.',
+    'Share the audit pack as a view only folder with an index sheet linking every document.', 'High');
+  T('Y08', '2027-03-12', '12:00', 'Draft 2026 financial statements',
+    'Prepare the draft 2026 financial statements from the closed books for the CEO and the auditor.',
+    'Draft financial statements.',
+    'Link the statements to the trial balance by formula so audit adjustments flow through automatically.', 'High');
+  T('Y09', '2027-03-19', '15:00', 'Annual Pay As You Earn reconciliation and return for 2026',
+    'Reconcile the twelve monthly Pay As You Earn returns with the payroll and prepare the annual employer return, which is due by 31 March.',
+    'Annual return filed with the National Revenue Authority.',
+    'Generate the annual summary from the payroll sheet formulas so no figure is retyped.', 'High');
+  T('Y10', '2027-03-19', '12:00', 'Project financial reports for the quarter',
+    'Prepare the financial report for each contract that requires one, matched to its deliverables and invoices.',
+    'Project financial reports submitted.',
+    'Pull the figures from the project codes in the books so the reports and the books agree.');
+  T('Y11', '2027-03-18', '15:00', 'Annual audit fieldwork support',
+    'Answer auditor queries, provide documents and follow every query until it is closed.',
+    'All audit queries answered.',
+    'Log each auditor query as a task in this tracker with a date and a status.', 'High');
+  T('Y12', '2027-03-19', '16:00', 'End of quarter review with the CEO',
+    'Present the full quarter: what was delivered, the ten apps built, what is outstanding, and the plan for April to June.',
+    'Quarter review presented and next quarter plan agreed.',
+    'Export the quarter summary from the Summary tab and archive it with the apps list.', 'High');
+
+  L.push(...wpApps(K, N, FINANCE_APPS));
+  return L;
+}
+
+/* ---------- other roles: same pattern as the Finance Officer ----------
+   weekly: two routines each week (day 0 is Monday), plus the Friday programme update
+   monthly: in January, February and March; once: dated deliverables; apps: ten standard apps */
+const wpA = (name, purpose, tech) => ({ name, purpose, tech });
+const wpR = (title, what, out, tech, extra) => Object.assign({ title, what, out, tech }, extra || {});
+
+const WP_PEOPLE = [
+  { key: 'ADM', name: 'Abiba Kamara', role: 'Administrative Officer',
+    weekly: [
+      wpR('Office registers and correspondence', 'Log and file every letter and email received or sent this week, and update the visitor, supplies and utilities records.', 'Registers up to date for the week.', 'Enter each item in the Correspondence Register app (in the register sheet until the app is live).', { day: 0, time: '10:00' }),
+      wpR('Vehicle bookings and meeting minutes', 'Confirm next week’s vehicle bookings with logistics partners under MoU with the ICT4D Lead, and share the minutes and action lists of this week’s meetings within two working days.', 'Bookings confirmed and minutes shared.', 'Record each booking in the Vehicle Booking Request app and file the minutes in the Meeting Minutes and Action Tracker.', { day: 2, time: '11:00' })],
+    monthly: [
+      wpR('Asset register check', 'Check every asset against the asset register and note anything missing, moved or damaged.', 'Checked asset register signed off.', 'Update the Asset Register app with a photo and tag number for each item.', { dom: 8, time: '11:00' }),
+      wpR('Supplies and utilities review', 'Check stock of office supplies and the utility bills, and request what is needed.', 'Supplies list and purchase request.', 'Record stock levels in the Office Supplies and Stock app with a reorder level for each item.', { dom: 14, time: '11:00' })],
+    once: [
+      wpR('Close and archive 2026 office records', 'Close the 2026 correspondence, visitor and meeting files and index them.', 'Indexed 2026 archive.', 'Scan the files into folders by year and month and link them to the Document Filing Index.', { date: '2027-01-08', time: '15:00' }),
+      wpR('Logistics partners register update', 'Confirm each logistics partner’s MoU, contacts, vehicle types and rates for 2027.', 'Updated logistics partners register.', 'Keep the register as a shared Google Sheet that the ICT4D Lead can view.', { date: '2027-01-22', time: '15:00' }),
+      wpR('Office procedures guide', 'Write a short step by step guide for visitors, vehicle bookings, filing, supplies and meetings.', 'Office procedures guide approved by the CEO.', 'Publish the guide as a page linked from the ICF-SL App Shelf.', { date: '2027-02-12', time: '15:00' }),
+      wpR('2027 leave and office calendar', 'Collect planned leave and office events for 2027 and share one calendar.', 'Shared office calendar for 2027.', 'Load the leave and events into the Staff Leave Request app so the calendar updates itself.', { date: '2027-03-12', time: '15:00' }),
+      wpR('End of quarter administration report', 'Summarise registers, bookings, assets, supplies and the apps built this quarter.', 'Administration report sent to the CEO.', 'Export the figures from the apps rather than counting by hand.', { date: '2027-03-19', time: '12:00', pr: 'High' })],
+    apps: [
+      wpA('Correspondence Register', 'Logs every letter and email in and out with a reference number.', 'Give every item a reference number and a link to its scan.'),
+      wpA('Visitor Log', 'Records each visitor, who they came to see and the time in and out.', 'Send the host an email when their visitor signs in.'),
+      wpA('Vehicle Booking Request', 'Staff request vehicles for field trips and the booking is confirmed with a logistics partner.', 'Block double bookings of the same vehicle on the same day.'),
+      wpA('Asset Register', 'Lists every asset with its tag, holder, condition and photo.', 'Show assets not checked in the last three months.'),
+      wpA('Office Supplies and Stock', 'Tracks supplies received and issued and the stock left.', 'Email a reorder alert when stock falls below the reorder level.'),
+      wpA('Meeting Minutes and Action Tracker', 'Records minutes and actions with owners and dates.', 'Email each owner their actions after the meeting.'),
+      wpA('Logistics Partners Register', 'Holds each partner’s MoU, contacts, vehicles and rates.', 'Flag MoUs that end within 60 days.'),
+      wpA('Staff Leave Request', 'Staff request leave and the CEO approves it.', 'Keep a running leave balance for each person.'),
+      wpA('Utility and Bills Tracker', 'Records each bill, its due date and payment.', 'Remind the Finance Officer five days before each bill is due.'),
+      wpA('Document Filing Index', 'Indexes office files by year, month and type with links to scans.', 'Search the index by any word in the title.')] },
+
+  { key: 'PRJ', name: 'Zainab Kamara', role: 'Project Lead',
+    weekly: [
+      wpR('Project team planning', 'Agree the week’s tasks with each project team against its work plan.', 'Agreed task list for each project.', 'Record the agreed actions in the Project Work Plan Tracker.', { day: 0, time: '09:30' }),
+      wpR('Progress and risk check', 'Check the progress of every project against its work plan, update risks and prepare the points for the Friday programme update.', 'Progress and risk notes for each project.', 'Update percent complete in the Project Work Plan Tracker and the status in the Risk and Issue Register.', { day: 3, time: '15:00' })],
+    monthly: [
+      wpR('Timesheets and level of effort approval', 'Approve the project team’s timesheets for the previous month against the agreed level of effort.', 'Approved timesheets.', 'Approve them in the Timesheet and Level of Effort app so the totals reach the Finance Officer for invoicing.', { dom: 5, time: '12:00', pr: 'High' }),
+      wpR('Deliverables and client acceptance follow up', 'Check every deliverable due, submitted or awaiting client acceptance.', 'Deliverables status shared with the CEO and Finance Officer.', 'Update the Deliverables and Acceptance Tracker so accepted deliverables trigger an invoice.', { dom: 15, time: '12:00', pr: 'High' })],
+    once: [
+      wpR('Work plans and staffing plans for 2027 first quarter', 'Prepare or update the work plan, staffing plan and level of effort for every active project.', 'Approved work plans for all active projects.', 'Load every work plan into the Project Work Plan Tracker.', { date: '2027-01-08', time: '15:00', pr: 'High' }),
+      wpR('Project risk register', 'List the risks of each project with their likelihood, impact, owner and action.', 'Risk register reviewed by the CEO.', 'Keep the register in the Risk and Issue Register app with a review date for each risk.', { date: '2027-01-22', time: '15:00' }),
+      wpR('Mid quarter project review with the CEO', 'Review all projects: progress, deliverables, budget use and risks.', 'Agreed actions from the review.', 'Present from the Project Dashboard instead of slides typed by hand.', { date: '2027-02-19', time: '11:00', pr: 'High' }),
+      wpR('Technical reports for deliverables due this quarter', 'Prepare the technical reports for deliverables due by March.', 'Technical reports submitted to clients.', 'Save every report with its version in the project folder and link it in the Deliverables and Acceptance Tracker.', { date: '2027-03-12', time: '15:00', pr: 'High' }),
+      wpR('Close out notes and lessons learned', 'Write close out notes for finished projects and the lessons learned this quarter.', 'Close out notes and lessons learned.', 'Add each lesson to the Lessons Learned Library so future teams can search it.', { date: '2027-03-19', time: '12:00' })],
+    apps: [
+      wpA('Project Work Plan Tracker', 'Holds each project’s activities, owners, dates and percent complete.', 'Turn late activities red automatically.'),
+      wpA('Deliverables and Acceptance Tracker', 'Tracks each deliverable from due to submitted to accepted.', 'Email the Finance Officer when a deliverable is accepted.'),
+      wpA('Timesheet and Level of Effort', 'Staff record days worked by project and the Project Lead approves them.', 'Compare days worked with the agreed level of effort and flag overruns.'),
+      wpA('Risk and Issue Register', 'Records risks and issues with owners and actions.', 'Remind each owner when a review date passes.'),
+      wpA('Field Activity Calendar', 'Shows all field activities by date and district.', 'Warn when two activities need the same people or vehicles.'),
+      wpA('Travel Request and Approval', 'Staff request travel and the Project Lead approves it.', 'Calculate the travel allowance from the firm’s rates.'),
+      wpA('Meeting and Decision Log', 'Records client and team decisions with dates.', 'Link each decision to the project it affects.'),
+      wpA('Client Contacts Directory', 'Lists client and partner contacts by project.', 'Search by name, organisation or project.'),
+      wpA('Lessons Learned Library', 'Stores lessons from each project.', 'Tag each lesson by topic so it can be filtered.'),
+      wpA('Project Dashboard', 'Shows progress, deliverables and risks for all projects on one page.', 'Read the figures straight from the other project apps.')] },
+
+  { key: 'SSD', name: 'Randwulf A.J Tucker', role: 'Senior Software Developer',
+    weekly: [
+      wpR('Code review and releases', 'Review the code pushed by the team, merge approved changes and tag releases with notes.', 'Reviewed and released code.', 'Run automated checks on every merge and keep release notes in the repository.', { day: 0, time: '10:00' }),
+      wpR('Support desk and bug fixing', 'Fix the issues reported by users and clients this week.', 'Issues fixed or scheduled.', 'Log each issue and its fix version in the Issue and Bug Tracker.', { day: 2, time: '14:00' })],
+    monthly: [
+      wpR('Backup and security check', 'Back up every app sheet and script, test one restore, and review who has access.', 'Backup and access check done.', 'Run the backups from the Apps Script Backup Manager on a schedule.', { dom: 6, time: '11:00', pr: 'High' }),
+      wpR('Review of staff standard apps', 'Review the standard apps that staff built this month against the standard and give feedback.', 'Review notes for each app.', 'Record each review result and app version on the App Shelf list.', { dom: 13, time: '11:00', pr: 'High' })],
+    once: [
+      wpR('Standard app template for all staff', 'Build the ICF-SL standard app template (design, Google Sheets backend, access code, user guide page) that every staff member uses for their ten apps.', 'Template and guide shared with all staff.', 'Publish the template in the firm’s repository with a step by step guide.', { date: '2027-01-06', time: '15:00', pr: 'High' }),
+      wpR('Training for staff on building standard apps', 'Train all staff to build an app from the template and connect it to Google Sheets.', 'Staff trained and first apps started.', 'Record the session and add the video to the template guide.', { date: '2027-01-13', time: '14:00', pr: 'High' }),
+      wpR('Repository and version control clean up', 'Move every tool into the firm’s repositories with clear names, versions and change notes.', 'Clean repositories.', 'Protect the main branch so changes go through review.', { date: '2027-02-05', time: '15:00' }),
+      wpR('Security review of access codes and data', 'Check how each app stores access codes and personal data and fix weak points.', 'Security review with fixes done.', 'Add the security checks to the standard app template.', { date: '2027-02-26', time: '15:00', pr: 'High' }),
+      wpR('Technical documentation for this quarter', 'Document every tool delivered or changed this quarter.', 'Technical documentation complete.', 'Keep the documentation in the repository next to the code.', { date: '2027-03-19', time: '12:00' })],
+    apps: [
+      wpA('Issue and Bug Tracker', 'Records every reported issue, its priority and its fix.', 'Email the reporter when the issue is fixed.'),
+      wpA('Release Notes and Version Portal', 'Lists every app’s versions and what changed.', 'Read versions straight from the repository tags.'),
+      wpA('User Access and Code Manager', 'Manages who can open which app and their access codes.', 'Store codes as hashes, never as plain text.'),
+      wpA('DHIS2 Metadata Checker', 'Checks DHIS2 data elements, data sets and organisation units for errors.', 'Produce a list of problems that can be downloaded.'),
+      wpA('Data Sync Monitor', 'Shows which devices and apps have unsynced data.', 'Alert the ICT4D Lead when a device has not synced for a day.'),
+      wpA('Apps Script Backup Manager', 'Backs up every app sheet and script on a schedule.', 'Keep a log of each backup and its restore test.'),
+      wpA('App Usage Analytics Dashboard', 'Shows how often each app is used and by whom.', 'Collect usage without storing personal data.'),
+      wpA('Form Builder for Google Sheets', 'Builds a simple data entry form from a sheet’s columns.', 'Validate each field type before saving.'),
+      wpA('DHIS2 Data Push Tool', 'Sends aggregate data from a sheet to DHIS2.', 'Run a dry run and show conflicts before the real push.'),
+      wpA('Client Demo Portal', 'One page that shows clients the firm’s tools with demo access.', 'Use demo data only, never live data.')] },
+
+  { key: 'DEV', name: 'Morlai Alimamy Kargbo', role: 'Software Developer',
+    weekly: [
+      wpR('Build tasks for the week', 'Complete the coding tasks assigned for the week and push them for review.', 'Code pushed and reviewed.', 'Push with change notes and open a pull request for the Senior Software Developer.', { day: 1, time: '10:00' }),
+      wpR('Device testing of tools', 'Test the week’s changes on the phones and tablets used in the field.', 'Test results for each device.', 'Record results in the Device Test Log and fix failures before release.', { day: 3, time: '11:00' })],
+    monthly: [
+      wpR('User manuals and handover notes', 'Update the user manual and handover note of every tool changed this month.', 'Updated manuals and notes.', 'Keep manuals as pages linked from each app.', { dom: 7, time: '15:00' }),
+      wpR('Support for ICT4D officers on field tools', 'Answer the questions ICT4D officers raised this month and add the common ones to a list.', 'Questions answered and a common questions list.', 'Log every request in the Field Support Ticket app.', { dom: 14, time: '15:00' })],
+    once: [
+      wpR('Field tools readiness check', 'Check that every field tool the firm supports opens, saves and syncs on current devices.', 'Readiness report.', 'Script the checks so they can be run again before each campaign.', { date: '2027-01-15', time: '15:00', pr: 'High' }),
+      wpR('Offline mode tests', 'Test each field tool with no network and confirm data is kept and synced later.', 'Offline test report.', 'Add the offline test to the standard app checklist.', { date: '2027-02-05', time: '15:00' }),
+      wpR('DHIS2 integration tests', 'Test that tools that send data to DHIS2 still work after recent changes.', 'Integration test report.', 'Run the tests against a test DHIS2 server, never the live one.', { date: '2027-02-26', time: '15:00' }),
+      wpR('Handover pack for tools changed this quarter', 'Prepare the handover pack for each tool changed this quarter.', 'Handover packs complete.', 'Store each pack in the repository with the code.', { date: '2027-03-19', time: '12:00' })],
+    apps: [
+      wpA('Device Test Log', 'Records each test on each device and its result.', 'Show which devices failed which test.'),
+      wpA('Field Support Ticket', 'ICT4D officers raise problems and developers answer them.', 'Send the officer a message when the ticket is answered.'),
+      wpA('Training Attendance Register', 'Records who attended each training, by day.', 'Sign in with a QR code to stop false entries.'),
+      wpA('QR Code Generator for IDs', 'Makes printable QR codes for staff, devices or items.', 'Check that no code is issued twice.'),
+      wpA('Campaign Data Quality Checker', 'Checks campaign data for missing, duplicate and impossible values.', 'Produce a list of problems by district.'),
+      wpA('Stock and Commodity Tracker', 'Records stock received, issued and left at each store.', 'Flag stock outs and negative balances.'),
+      wpA('Feedback and Complaints Form', 'Collects feedback and complaints from users and communities.', 'Send each complaint to the right person by email.'),
+      wpA('Simple Survey Builder', 'Builds a short survey and collects answers in a sheet.', 'Support skip rules between questions.'),
+      wpA('Offline Data Collection Starter', 'A starter form that saves on the device and syncs later.', 'Keep unsynced records safe if the page is closed.'),
+      wpA('Event Check In with QR', 'Checks people in at events with a QR code.', 'Work without network and sync when back online.')] },
+
+  { key: 'DAN', name: 'Angella Nyuma', role: 'Data Analyst',
+    weekly: [
+      wpR('Data cleaning and checks', 'Clean and check the data received this week from DHIS2, campaigns and surveys.', 'Clean data sets with notes on problems found.', 'Run the checks with the Data Cleaning Checker and save each clean file with a version number.', { day: 0, time: '11:00' }),
+      wpR('Analysis and charts for active projects', 'Produce the analysis, tables and charts needed by active projects.', 'Analysis outputs shared with the Project Lead.', 'Build charts from saved scripts so they update when the data is rerun.', { day: 2, time: '15:00' })],
+    monthly: [
+      wpR('Monthly DHIS2 data extract', 'Extract the monthly data that client projects need from DHIS2.', 'Monthly extract saved.', 'Use an automated extraction tool rather than manual downloads.', { dom: 6, time: '11:00' }),
+      wpR('Data quality report', 'Report completeness, timeliness and outliers for the data in use.', 'Data quality report shared with the Project Lead and CEO.', 'Publish the figures in the Data Quality Dashboard.', { dom: 13, time: '15:00' })],
+    once: [
+      wpR('Data dictionary for all data sets', 'Describe every data set the firm holds: variables, sources, owners and update dates.', 'Data dictionary.', 'Put it in the Data Dictionary Browser so anyone can search it.', { date: '2027-01-15', time: '15:00' }),
+      wpR('Analysis templates in R', 'Prepare reusable R scripts for the analyses the firm does most often.', 'Template scripts in the repository.', 'Keep the scripts under version control with example data.', { date: '2027-02-05', time: '15:00' }),
+      wpR('Data protection check', 'Check where personal and health data is stored and who can open it.', 'Data protection check with fixes done.', 'Remove copies that are not needed and restrict access to the rest.', { date: '2027-02-26', time: '15:00', pr: 'High' }),
+      wpR('Quarter data and analysis summary', 'Summarise the data work and analyses delivered this quarter.', 'Summary sent to the CEO.', 'Link each output to its script and data version.', { date: '2027-03-19', time: '12:00' })],
+    apps: [
+      wpA('Data Cleaning Checker', 'Uploads a file and lists missing values, duplicates and wrong types.', 'Download a cleaning report with each problem row.'),
+      wpA('Indicator Calculator', 'Calculates common indicators from uploaded data.', 'Show the formula used for every indicator.'),
+      wpA('Data Quality Dashboard', 'Shows completeness, timeliness and outliers by district.', 'Read the data straight from the saved extract.'),
+      wpA('CSV Merger and Matcher', 'Joins two files on a shared column and shows what did not match.', 'List unmatched rows from both files.'),
+      wpA('District and Chiefdom Map Maker', 'Makes a coloured map of Sierra Leone from a table of values.', 'Use a colour blind friendly palette by default.'),
+      wpA('Chart Builder', 'Makes clear bar and line charts from an uploaded table.', 'Start every y axis at zero and use plain bold labels.'),
+      wpA('Data Dictionary Browser', 'Lets anyone search the firm’s data sets and variables.', 'Show when each data set was last updated.'),
+      wpA('Survey Results Dashboard', 'Summarises survey answers with counts and percentages.', 'Update when new answers arrive in the sheet.'),
+      wpA('Outlier Finder', 'Finds unusual values in monthly data.', 'Explain why each value was flagged.'),
+      wpA('Report Table Generator', 'Turns analysis results into report ready tables.', 'Export tables to Word and Excel.')] },
+
+  { key: 'OPS', name: 'Alusine Mansaray', role: 'ICT4D Lead, Logistics and Operations Officer',
+    weekly: [
+      wpR('Field deployment and ICT4D officer check in', 'Confirm where ICT4D officers are deployed, collect their reports and solve device and sync problems.', 'Deployment status and problems solved.', 'Record deployments in the Field Deployment Planner and reports in the Daily Field Report app.', { day: 0, time: '09:00' }),
+      wpR('Devices, vehicles and materials check', 'Count devices and materials out and back, and check vehicle logs and fuel receipts.', 'Records reconciled for the week.', 'Update the Device Register and Check Out app and the Vehicle Log and Fuel app.', { day: 2, time: '10:00' })],
+    monthly: [
+      wpR('Device register reconciliation', 'Reconcile every device against the register and confirm devices were wiped before reissue.', 'Reconciled device register.', 'Show unreturned or unwiped devices in red in the Device Register and Check Out app.', { dom: 6, time: '11:00', pr: 'High' }),
+      wpR('Vehicle and fuel reconciliation', 'Reconcile vehicle use and fuel with the logistics partners, the Administrative Officer and the Finance Officer.', 'Agreed vehicle and fuel figures.', 'Produce the figures from the Vehicle Log and Fuel app.', { dom: 13, time: '11:00' })],
+    once: [
+      wpR('ICT4D officers roster and skills update', 'Update the roster of about 35 ICT4D officers with their districts, skills and the tools they are trained on.', 'Updated roster.', 'Keep the roster in the ICT4D Officer Roster app.', { date: '2027-01-15', time: '15:00', pr: 'High' }),
+      wpR('Refresher training plan for ICT4D officers', 'Plan refresher training on the firm’s tools for this year’s campaigns.', 'Training plan approved by the CEO.', 'Use the Training Readiness Checklist to confirm each officer is ready.', { date: '2027-02-05', time: '15:00' }),
+      wpR('Field security and incident procedure', 'Update the procedure for field security and incident reporting.', 'Procedure approved by the CEO.', 'Link the procedure to the Incident Report app.', { date: '2027-02-26', time: '15:00' }),
+      wpR('Logistics and operations section of the quarter report', 'Write the logistics and operations section for the quarter.', 'Section sent to the CEO.', 'Export the figures from the field apps.', { date: '2027-03-19', time: '12:00' })],
+    apps: [
+      wpA('Field Deployment Planner', 'Plans which ICT4D officers, devices and vehicles go to which district.', 'Warn when a district has fewer officers than planned.'),
+      wpA('Device Register and Check Out', 'Records each device issued and returned.', 'Scan the device QR code at check out and return.'),
+      wpA('Vehicle Log and Fuel', 'Records trips, distance and fuel for each vehicle.', 'Flag fuel use far above the usual for the distance.'),
+      wpA('Daily Field Report', 'ICT4D officers report arrival, work done and problems each day.', 'Email the ICT4D Lead a daily summary.'),
+      wpA('Incident Report', 'Records field incidents and what was done.', 'Alert the CEO the same day for serious incidents.'),
+      wpA('ICT4D Officer Roster', 'Lists officers, districts, skills and contacts.', 'Filter by district and by tool trained on.'),
+      wpA('Materials Dispatch Receipt', 'Records materials sent and received with signatures.', 'Produce a receipt as a PDF.'),
+      wpA('Sync Status Board', 'Shows which officers have not synced their data.', 'Update every hour from the data sheets.'),
+      wpA('Field Attendance Check In', 'Officers check in at their place of work with location and time.', 'Record the location only at check in.'),
+      wpA('Training Readiness Checklist', 'Confirms each officer can use each tool before deployment.', 'Block deployment until the checklist is complete.')] },
+
+  { key: 'GFX', name: 'Lucy Henrietta Kawa', role: 'Graphic Designer',
+    weekly: [
+      wpR('Design requests', 'Complete the design requests received from staff and projects.', 'Designs delivered.', 'Log each request and its delivery date in the Design Request Tracker.', { day: 1, time: '11:00' }),
+      wpR('Social media graphics', 'Prepare the firm’s social media graphics for the coming week.', 'Graphics ready to post.', 'Schedule them in the Social Media Content Calendar.', { day: 3, time: '14:00' })],
+    monthly: [
+      wpR('Brand asset library update', 'Add the month’s final designs and remove old versions from the library.', 'Up to date asset library.', 'Name and tag every file in the Brand Asset Library.', { dom: 8, time: '15:00' }),
+      wpR('Templates review', 'Check that staff use the current letter, report and presentation templates.', 'Templates review notes.', 'Link the current templates from the Brand Asset Library.', { dom: 14, time: '15:00' })],
+    once: [
+      wpR('ICF-SL brand guide 2027', 'Prepare the brand guide: logo use, colours, fonts and layouts.', 'Brand guide approved by the CEO.', 'Publish the guide as a page linked from the App Shelf.', { date: '2027-01-15', time: '15:00', pr: 'High' }),
+      wpR('Report and presentation templates refresh', 'Refresh the report and presentation templates to match the brand guide.', 'New templates shared.', 'Store the templates in the Brand Asset Library with version numbers.', { date: '2027-02-05', time: '15:00' }),
+      wpR('App interface kit with the developers', 'Design a kit of buttons, cards and SVG icons for the firm’s apps.', 'Interface kit shared with all staff.', 'Add the kit to the standard app template.', { date: '2027-02-26', time: '15:00' }),
+      wpR('Quarter design portfolio', 'Collect the best designs of the quarter.', 'Design portfolio.', 'Publish the portfolio as a page.', { date: '2027-03-19', time: '12:00' })],
+    apps: [
+      wpA('Design Request Tracker', 'Staff request designs and track delivery.', 'Email the requester when the design is ready.'),
+      wpA('Brand Asset Library', 'Stores logos, templates and images with tags.', 'Search assets by tag and type.'),
+      wpA('Certificate Generator', 'Makes certificates from a list of names.', 'Give each certificate a unique number that can be checked.'),
+      wpA('Social Media Content Calendar', 'Plans posts by date and channel.', 'Remind the team the day before each post.'),
+      wpA('Poster and Flyer Template Maker', 'Fills a branded poster or flyer from a short form.', 'Export a print ready PDF.'),
+      wpA('Business Card Generator', 'Makes branded business cards for staff.', 'Read names and roles from the Staff sheet.'),
+      wpA('SVG Icon Library', 'Holds the firm’s SVG icons for apps and documents.', 'Copy any icon as code with one click.'),
+      wpA('Brand Colour Checker', 'Checks that colours used match the brand and are readable.', 'Show a warning for low contrast text.'),
+      wpA('Infographic Builder', 'Builds simple branded infographics from a few numbers.', 'Export as image and PDF.'),
+      wpA('Print Order Tracker', 'Tracks print jobs, quantities and suppliers.', 'Link each order to its payment request.')] },
+
+  { key: 'VID', name: 'Theodore Sesay', role: 'Videographer and Editor',
+    weekly: [
+      wpR('Filming and photo plan', 'Plan the week’s filming and photography and collect consent from people filmed.', 'Shoot plan with consents.', 'Record each shoot and its consents in the Shoot Planner and the Consent Form app.', { day: 0, time: '14:00' }),
+      wpR('Editing and publishing', 'Edit and publish the week’s videos for the learning channels and clients.', 'Videos published or delivered.', 'Upload with captions and log each video in the Video Library Index.', { day: 2, time: '15:00' })],
+    monthly: [
+      wpR('Media backup and library tidy', 'Back up raw footage and final videos and tidy the media library.', 'Backed up and organised media.', 'Keep two copies, one in cloud storage, and record them in the Video Library Index.', { dom: 7, time: '15:00' }),
+      wpR('Channel performance review', 'Review views and feedback on the firm’s learning channels.', 'Channel review notes.', 'Show the figures in the Channel Analytics Dashboard.', { dom: 14, time: '15:00' })],
+    once: [
+      wpR('Video style guide', 'Set the standard intro, captions, narration and end card for the firm’s videos.', 'Video style guide approved by the CEO.', 'Save the intro and end card as templates in the editing software.', { date: '2027-01-15', time: '15:00' }),
+      wpR('Training video series plan', 'Plan the training video series for the quarter with the CEO.', 'Video series plan.', 'Load the plan into the Content Calendar for Channels.', { date: '2027-02-05', time: '15:00' }),
+      wpR('Consent and safeguarding check', 'Check that every filmed person has consent on file and that no child is filmed against the safeguarding rules.', 'Consent check report.', 'Link each video to its consent records.', { date: '2027-02-26', time: '15:00', pr: 'High' }),
+      wpR('Quarter video showreel', 'Edit a short showreel of the quarter’s work.', 'Showreel delivered.', 'Publish it on the firm’s channels with captions.', { date: '2027-03-19', time: '12:00' })],
+    apps: [
+      wpA('Shoot Planner', 'Plans each shoot: place, date, people and equipment.', 'Remind the team the day before each shoot.'),
+      wpA('Consent Form', 'Collects consent from people filmed or photographed.', 'Link each consent to the shoot and video.'),
+      wpA('Video Library Index', 'Lists every video with its topic, version and link.', 'Search by topic, date or project.'),
+      wpA('Caption Checker', 'Checks captions for missing lines and timing gaps.', 'List every gap with its time.'),
+      wpA('Equipment Booking', 'Books cameras, microphones and lights.', 'Block double bookings.'),
+      wpA('Content Calendar for Channels', 'Plans uploads by date and channel.', 'Remind before each upload date.'),
+      wpA('Thumbnail Template Maker', 'Makes branded video thumbnails from a title.', 'Export at the size each channel needs.'),
+      wpA('Channel Analytics Dashboard', 'Shows views and watch time by video.', 'Update the figures each week.'),
+      wpA('Event Photo Gallery', 'Shares event photos with staff and clients.', 'Show only photos with consent.'),
+      wpA('Script and Storyboard Builder', 'Writes the script and shots for each video.', 'Export the storyboard as a PDF.')] }
+];
+
+function wpPerson(p){
+  const L = [], ch = j => String.fromCharCode(65 + j), two = n => String(n).padStart(2, '0');
+  for (let w = 1; w <= WP.weeks; w++){
+    p.weekly.forEach((x, j) => L.push(wpTask(p.key, p.name, 'W' + two(w) + ch(j), wpFwd(wpAdd(wpMon(w), x.day)), x.time,
+      x.title + ', week ' + w, x.what, x.out, x.tech, x.pr)));
+  }
+  L.push(...wpFriday(p.key, p.name, p.role));
+  [['January 2027', '2027-01'], ['February 2027', '2027-02'], ['March 2027', '2027-03']].forEach((m, i) => p.monthly.forEach((x, j) => {
+    const d = wpFwd(m[1] + '-' + two(x.dom));
+    if (d <= '2027-03-19') L.push(wpTask(p.key, p.name, 'M' + (i + 1) + ch(j), d, x.time, x.title + ', ' + m[0], x.what, x.out, x.tech, x.pr));
+  }));
+  p.once.forEach((x, j) => L.push(wpTask(p.key, p.name, 'Y' + two(j + 1), x.date, x.time, x.title, x.what, x.out, x.tech, x.pr)));
+  L.push(...wpApps(p.key, p.name, p.apps));
+  return L;
+}
+
+/* standard apps by person, shown on the job description */
+const WP_APPS = Object.assign({ 'Ayesha Sheriff': FINANCE_APPS }, ...WP_PEOPLE.map(p => ({ [p.name]: p.apps })));
+
+/* all roles: every staff member except the CEO and the two part time advisors */
+const WORKPLAN = [].concat(wpFinance(), ...WP_PEOPLE.map(wpPerson));
+
 const LINK_ICON = {
   web: '<svg class="u" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>',
   pdf: '<svg class="u" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>',
@@ -591,11 +994,32 @@ let comments = store.get('icf_staff_comments', []);
 let queue = store.get('icf_staff_queue', []);
 function ensureCEO(){ if (!staff.some(isCEO)) staff.unshift(CEO); }
 function save(){ store.set('icf_staff_staff', staff); store.set('icf_staff_tasks', tasks); store.set('icf_staff_comments', comments); store.set('icf_staff_queue', queue); }
+/* ===== the work plan adds itself to Google Sheets from the CEO's device, once per task ===== */
+let wpBusy = false, loadedOnce = false;
+async function syncWorkplan(){
+  if (!boss || wpBusy || (API_URL && !loadedOnce)) return;
+  const sent = store.get('icf_staff_wp_sent', []);
+  const missing = WORKPLAN.filter(w => !sent.includes(w.TaskID) && !tasks.some(t => t.TaskID === w.TaskID));
+  if (!missing.length) return;
+  wpBusy = true;
+  missing.forEach(w => tasks.push(Object.assign({}, w)));
+  if (API_URL) missing.forEach(w => queue.push({ action: 'addTask', task: w }));   // kept on the device until saved
+  store.set('icf_staff_wp_sent', sent.concat(missing.map(w => w.TaskID)));
+  save(); renderAll(); toast(`${missing.length} work plan tasks added`);
+  if (API_URL){
+    const total = queue.length;
+    try {
+      while (queue.length){ setSync('', `Saving work plan to Google Sheets: ${total - queue.length + 1} of ${total}`); await post(queue[0]); queue.shift(); save(); }
+      setSync('ok', 'Work plan saved to Google Sheets');
+    } catch (e) { setSync('off', `Offline: ${queue.length} change(s) waiting to sync`); }
+  }
+  wpBusy = false;
+}
 function setSync(state, txt){ $('syncDot').className = 'dot ' + state; $('syncTxt').textContent = txt; }
 
 async function load(){
   ensureCEO(); renderAll();
-  if (!API_URL){ setSync('warn', 'Not connected to Google Sheets yet'); return; }
+  if (!API_URL){ setSync('warn', 'Not connected to Google Sheets yet'); syncWorkplan(); return; }
   setSync('', 'Loading from Google Sheets…');
   try {
     await flushQueue();
@@ -608,6 +1032,7 @@ async function load(){
     comments = j.comments || [];
     ensureCEO(); save(); renderAll();
     const t = new Date(); setSync('ok', `Synced with Google Sheets at ${pad(t.getHours())}:${pad(t.getMinutes())}`);
+    loadedOnce = true; syncWorkplan();
   } catch (e) {
     setSync('off', queue.length ? `Offline: ${queue.length} change(s) waiting to sync` : 'Offline: showing saved copy');
   }
@@ -686,6 +1111,14 @@ function openRole(i){
   if (boss || holders(r.title).some(x => x.Name === me)) return showRole(i);
   askCode(`Enter the code for ${r.title}`, ids, () => showRole(i));
 }
+function wpSection(r, h){
+  const names = h.map(s => s.Name), n = WORKPLAN.filter(t => names.includes(t.AssignedTo)).length;
+  const people = h.filter(s => WP_APPS[s.Name]);
+  if (!n && !people.length) return '';
+  return `<h3>Work plan, ${WP.label}</h3><p>${n} tasks are in the Task Tracker for this period. Every task ends with a tech step, and the status is reported at the Friday programme update at ${WP.present} (on the Thursday when Friday is a public holiday).</p>` +
+    (people.length ? `<h3>Standard apps to build in this period (at least ten each)</h3><p>${esc(STANDARD_APP)}</p>` +
+      people.map(s => `${people.length > 1 ? `<p><b>${esc(s.Name)}</b></p>` : ''}<ol>${WP_APPS[s.Name].map((a, i) => `<li><b>${esc(a.name)}</b>: demonstrated at the programme update of ${wpNice(wpPres(i + 2))}. ${esc(a.purpose)}</li>`).join('')}</ol>`).join('') : '');
+}
 function showRole(i){
   const r = allRoles()[i]; if (!r) return; const h = holders(r.title);
   $('sTitle').textContent = pad(i+1) + '  ' + r.title;
@@ -696,6 +1129,7 @@ function showRole(i){
     ${r.purpose ? `<h3>Purpose of the role</h3><p>${esc(r.purpose)}</p>` : ''}
     ${r.duties.length ? `<h3>Key responsibilities (terms of reference)</h3><ul>${r.duties.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
     ${(r.outputs || []).length ? `<h3>Expected outputs</h3><ul>${r.outputs.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+    ${wpSection(r, h)}
     ${r.policies.length ? `<h3>Main policies for this role</h3><ul>${r.policies.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
     ${(r.links || []).length ? `<h3>Learn more about this role</h3><div class="links">${r.links.map(l => `<a class="lnk ${l.kind}" href="${esc(l.url)}" target="_blank" rel="noopener">${LINK_ICON[l.kind]}<span>${esc(l.label)}<small>${l.kind === 'video' ? 'Opens YouTube' : l.kind === 'pdf' ? 'PDF document' : 'Web page'}</small></span></a>`).join('')}</div>` : ''}
     <h3>Staff in this role</h3>${h.length ? `<div class="holders">${h.map(s => `<div class="holder">${avatar(s)}<div><b>${esc(s.Name)}</b><span>${esc([s.Email, s.Phone].filter(Boolean).join(' · ') || s.StaffID)}</span></div></div>`).join('')}</div>` : '<p>No staff assigned yet. Add staff in the Staff sheet with this role.</p>'}`;
@@ -971,7 +1405,7 @@ $('pinInput').addEventListener('input', () => {
 $('gateForm').onsubmit = e => {
   e.preventDefault(); const code = pins.map(x => x.value).join('');
   const ok = code.length >= 4 ? signIn(code) : false;
-  if (ok === true){ const next = gatePending; closeGate(); sumStaff = boss ? '' : me; renderAll(); toast(`Welcome, ${me}`); if (next) next(); return; }
+  if (ok === true){ const next = gatePending; closeGate(); sumStaff = boss ? '' : me; renderAll(); toast(`Welcome, ${me}`); syncWorkplan(); if (next) next(); return; }
   $('gateErr').textContent = ok === 'role' ? 'This code does not open this job description.' : 'That code is not correct.'; $('gateForm').classList.remove('shake'); void $('gateForm').offsetWidth; $('gateForm').classList.add('shake');
   pins.forEach(x => x.value = ''); pins[0].focus();
 };
